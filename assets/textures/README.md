@@ -1,0 +1,2 @@
+Optional textures (earth_2k.jpg, sun.jpg ...). The 3D viewer loads an Earth texture from the three.js CDN, so none are required.
+Run `python scripts/make_textures.py` to generate procedural placeholders.

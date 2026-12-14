@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 140">
+<defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#5ad1ff"/><stop offset="1" stop-color="#9a8bff"/></linearGradient></defs>
+<circle cx="70" cy="70" r="34" fill="#1565c0"/><circle cx="60" cy="60" r="26" fill="#2a8cff" opacity=".6"/>
+<ellipse cx="70" cy="70" rx="62" ry="22" fill="none" stroke="url(#g)" stroke-width="3" transform="rotate(-25 70 70)"/>
+<circle cx="120" cy="48" r="6" fill="#ff5d8f"/>
+<text x="150" y="88" font-family="Orbitron,Arial" font-weight="900" font-size="64" letter-spacing="14" fill="url(#g)">ASTRA</text>
+</svg>
