@@ -1,40 +1,19 @@
-
 # Python environments
 .venv/
+.venv_old/
 venv/
-env/
 
 # Python cache
 __pycache__/
 *.py[cod]
-.pytest_cache/
 
 # Secrets
 .env
-.env.*
-!.env.example
-.streamlit/secrets.toml
 
-# IDE
-.vscode/
-.idea/
+# Local runtime database
+data/live_intelligence.sqlite3
 
-# OS
-.DS_Store
-Thumbs.db
-desktop.ini
-
-# Temporary files
-*.log
-*.tmp
-
-# Generated reports
+# Generated data and reports
+data/raw/
+data/processed/
 reports/generated/
-
-# Keep raw and processed data out initially
-data/raw/*
-data/processed/*
-
-!data/raw/.gitkeep
-!data/processed/.gitkeep
-!reports/generated/.gitkeep

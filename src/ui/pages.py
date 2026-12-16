@@ -450,3 +450,345 @@ def reports():
         else:
             if st.button("Generate simulation report"): st.session_state["rep_sim"] = R.simulation_report(s["params"], s["mod"], s["name"])
             if "rep_sim" in st.session_state: _downloads("simulation", *st.session_state["rep_sim"])
+
+
+# ---------------- 07 Live Intelligence ----------------
+
+def live_intelligence():
+    from src.data_collection import live_intelligence as LI
+
+    st.header("Live Asteroid Intelligence")
+    st.caption(
+        "NASA / JPL data streams · Snapshot comparison · "
+        "Operational intelligence"
+    )
+
+    disclaimer(
+        "Live data is retrieved from NASA/JPL services. "
+        "PHA classification is not equivalent to impact probability. "
+        "Catalogue and Sentry snapshot differences are informational."
+    )
+
+    # Refresh controls
+    st.subheader("Intelligence Sources")
+
+    sources = ["NeoWs", "CAD", "SBDB", "Sentry"]
+
+    cols = st.columns(4)
+
+    for col, source in zip(cols, sources):
+        with col:
+            cached = LI.get_latest_snapshot(source)
+            count = cached["record_count"] if cached else 0
+
+            st.metric(
+                source,
+                f"{count:,} records" if cached else "Not loaded",
+                "Cached snapshot" if cached else "Awaiting refresh"
+            )
+
+    c1, c2 = st.columns([1, 3])
+
+    with c1:
+        refresh_clicked = st.button(
+            "Refresh all sources",
+            type="primary",
+            use_container_width=True
+        )
+
+    with c2:
+        selected_source = st.selectbox(
+            "Refresh individual source",
+            sources,
+            key="live_selected_source"
+        )
+
+    c3, c4 = st.columns(2)
+
+    with c3:
+        if st.button("Refresh selected source"):
+            with st.spinner(f"Refreshing {selected_source}..."):
+                result = LI.refresh_source(selected_source)
+
+            if result["success"]:
+                st.success(
+                    f"{selected_source}: {result['count']:,} records retrieved."
+                )
+            else:
+                st.error(result["message"])
+
+            st.rerun()
+
+    if refresh_clicked:
+        with st.spinner("Contacting NASA/JPL services..."):
+            results = LI.refresh_all()
+
+        for source, result in results.items():
+            if result["success"]:
+                st.success(
+                    f"{source}: {result['count']:,} records retrieved."
+                )
+            else:
+                st.warning(
+                    f"{source}: Refresh failed. "
+                    f"{'Using cached data.' if result.get('cached_available') else 'No cached data available.'}"
+                )
+
+        st.rerun()
+
+    st.divider()
+
+    # Main intelligence tabs
+    tabs = st.tabs([
+        "Daily NEO Feed",
+        "Close Approaches",
+        "Catalogue Changes",
+        "Sentry Changes",
+        "API Health & History"
+    ])
+
+    # --------------------------------------------------------
+    # 1. Daily NEO Feed
+    # --------------------------------------------------------
+
+    with tabs[0]:
+        st.subheader("NASA Near-Earth Object Feed")
+
+        cached = LI.get_latest_snapshot("NeoWs")
+
+        if cached is None:
+            st.info("No NeoWs data available. Refresh the source first.")
+        else:
+            df = cached["data"]
+
+            st.caption(
+                f"Last successful update: {cached['fetched_at']} UTC"
+            )
+
+            if not df.empty:
+                c = st.columns(4)
+
+                c[0].metric("Objects", len(df))
+                c[1].metric(
+                    "Potentially hazardous",
+                    int(df["pha_flag"].fillna(False).astype(bool).sum())
+                    if "pha_flag" in df else "—"
+                )
+                c[2].metric(
+                    "Average miss distance",
+                    f"{df['miss_km'].mean():,.0f} km"
+                    if "miss_km" in df and df["miss_km"].notna().any()
+                    else "—"
+                )
+                c[3].metric(
+                    "Maximum diameter",
+                    f"{df['diam_max_m'].max():.1f} m"
+                    if "diam_max_m" in df and df["diam_max_m"].notna().any()
+                    else "—"
+                )
+
+                if "pha_flag" in df:
+                    only_pha = st.checkbox(
+                        "Show only potentially hazardous objects",
+                        key="live_only_pha"
+                    )
+
+                    if only_pha:
+                        df = df[
+                            df["pha_flag"].fillna(False).astype(bool)
+                        ]
+
+                st.dataframe(
+                    df,
+                    use_container_width=True,
+                    height=420
+                )
+            else:
+                st.info("The latest feed returned no objects.")
+
+    # --------------------------------------------------------
+    # 2. Close Approaches
+    # --------------------------------------------------------
+
+    with tabs[1]:
+        st.subheader("Upcoming Close Approaches")
+
+        cached = LI.get_latest_snapshot("CAD")
+
+        if cached is None:
+            st.info("No close-approach data available. Refresh CAD first.")
+        else:
+            df = cached["data"]
+
+            st.caption(
+                f"Last successful update: {cached['fetched_at']} UTC"
+            )
+
+            if not df.empty:
+                c = st.columns(3)
+
+                c[0].metric("Approach records", len(df))
+
+                if "dist" in df:
+                    c[1].metric(
+                        "Closest recorded distance",
+                        f"{df['dist'].min():.5f} AU"
+                    )
+
+                if "v_rel" in df:
+                    c[2].metric(
+                        "Maximum relative velocity",
+                        f"{df['v_rel'].max():.2f} km/s"
+                    )
+
+                st.dataframe(
+                    df,
+                    use_container_width=True,
+                    height=420
+                )
+            else:
+                st.info("No matching close approaches were returned.")
+
+    # --------------------------------------------------------
+    # 3. Catalogue Changes
+    # --------------------------------------------------------
+
+    with tabs[2]:
+        st.subheader("SBDB Catalogue Snapshot Comparison")
+
+        latest, previous = LI.get_snapshot_pair("SBDB")
+
+        if latest is None:
+            st.info(
+                "At least two successful SBDB refreshes are needed "
+                "to compare catalogue snapshots."
+            )
+        else:
+            additions = LI.detect_catalogue_additions()
+
+            c = st.columns(3)
+
+            c[0].metric(
+                "Latest snapshot",
+                f"{latest['record_count']:,}"
+            )
+
+            c[1].metric(
+                "Previous snapshot",
+                f"{previous['record_count']:,}"
+            )
+
+            c[2].metric(
+                "New entries in snapshot",
+                len(additions)
+            )
+
+            st.caption(
+                f"Latest: {latest['fetched_at']} UTC · "
+                f"Previous: {previous['fetched_at']} UTC"
+            )
+
+            if additions.empty:
+                st.info("No additional catalogue entries detected.")
+            else:
+                st.dataframe(
+                    additions,
+                    use_container_width=True,
+                    height=400
+                )
+
+            disclaimer(
+                "These are entries present in the latest snapshot but "
+                "absent from the previous snapshot. They are not "
+                "necessarily newly discovered asteroids."
+            )
+
+    # --------------------------------------------------------
+    # 4. Sentry Changes
+    # --------------------------------------------------------
+
+    with tabs[3]:
+        st.subheader("NASA Sentry Snapshot Comparison")
+
+        latest, previous = LI.get_snapshot_pair("Sentry")
+
+        if latest is None:
+            st.info(
+                "At least two successful Sentry refreshes are required "
+                "to detect changes."
+            )
+        else:
+            changes = LI.detect_sentry_changes()
+
+            c = st.columns(3)
+
+            c[0].metric("Latest records", latest["record_count"])
+            c[1].metric("Previous records", previous["record_count"])
+            c[2].metric("Detected changes", len(changes))
+
+            if changes.empty:
+                st.info("No Sentry record changes detected.")
+            else:
+                st.dataframe(
+                    changes,
+                    use_container_width=True,
+                    height=400
+                )
+
+            disclaimer(
+                "A removed or changed Sentry entry does not, by itself, "
+                "establish that an asteroid is harmless. Consult the "
+                "official NASA/JPL record for current impact solutions."
+            )
+
+    # --------------------------------------------------------
+    # 5. API Health and Refresh History
+    # --------------------------------------------------------
+
+    with tabs[4]:
+        st.subheader("NASA / JPL API Health")
+
+        if st.button("Check API availability"):
+            with st.spinner("Checking NASA/JPL services..."):
+                st.session_state["live_api_health"] = LI.get_api_health()
+
+        health = st.session_state.get("live_api_health", {})
+
+        if health:
+            cols = st.columns(len(health))
+
+            for col, (name, online) in zip(cols, health.items()):
+                with col:
+                    st.metric(
+                        name,
+                        "Online" if online else "Unavailable"
+                    )
+
+        st.divider()
+
+        st.subheader("Refresh History")
+
+        history = LI.get_refresh_history()
+
+        if history.empty:
+            st.info("No refresh attempts recorded yet.")
+        else:
+            st.dataframe(
+                history,
+                use_container_width=True,
+                height=400
+            )
+
+            csv = history.to_csv(index=False).encode("utf-8")
+
+            st.download_button(
+                "Download refresh history",
+                csv,
+                "astra_refresh_history.csv",
+                "text/csv"
+            )
+
+        st.caption(
+            "All timestamps are stored in UTC. "
+            "Failed refreshes do not overwrite successful snapshots."
+        )

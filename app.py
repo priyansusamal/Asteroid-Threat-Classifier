@@ -6,8 +6,15 @@ st.set_page_config(page_title="ASTRA - Asteroid Threat Intelligence", page_icon=
 from src.ui.theme import apply_theme
 from src.ui import pages
 
-PAGES = {"Mission Control": pages.mission_control, "Dataset Lab": pages.dataset_lab, "Analytics": pages.analytics,
-         "Simulation": pages.simulation, "Threat Monitor": pages.threat_monitor, "Reports": pages.reports}
+PAGES = {
+    "Mission Control": pages.mission_control,
+    "Dataset Lab": pages.dataset_lab,
+    "Analytics": pages.analytics,
+    "Simulation": pages.simulation,
+    "Threat Monitor": pages.threat_monitor,
+    "Live Intelligence": pages.live_intelligence,
+    "Reports": pages.reports
+}
 
 apply_theme()
 st.session_state.setdefault("nav", "Mission Control")
